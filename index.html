@@ -674,7 +674,7 @@ function filaRanking(a) {
   const mLeads = L.sinDatos ? 'sin datos' : fmt(L.promedio, 2) + '/10 · ' + L.diasConDatos + 'd';
   const mPct = C.pct === null ? 'sin datos' : fmt(C.pct) + '%';
   const mOwn = O.sinDatos ? 'sin datos' : O.diasAlDia + '/' + O.diasCargados + ' días';
-  const mCamp = K.recepcion ? 'Recepción' : K.ganadas + ' gan. · ' + K.puesto + '°' + (K.bonus ? ' · +' + K.bonus : '');
+  const mCamp = K.recepcion ? 'Recepción' : K.ganadas + ' gan. · ' + K.puesto + '°' + (K.bonus ? ' · +' + K.bonus : '') + (K.bonusGestion ? ' · +' + K.bonusGestion : '');
   const mTmo = C.tmo === null ? 'sin datos' : C.tmoTxt + (C.alertaTmo ? ' <span class="alerta" title="TMO menor a 1:30">⚠</span>' : '');
   return '<div class="rk-row body' + (a.puesto === 1 ? ' p1' : '') + '" data-ficha="' + esc(a.nombre) + '">' +
     '<div class="pos' + (a.puesto === 1 ? ' p1' : '') + '">' + a.puesto + '</div>' +
@@ -709,7 +709,7 @@ function abrirFicha(nombre) {
   h += desg('Leads', L.sinDatos ? 'sin datos' : 'promedio ' + fmt(L.promedio, 2) + '/10 × 3', L.pts, MAX.leads, COLOR_CMP.leads);
   h += desg('% Llamadas atendidas', C.pct === null ? 'sin datos' : fmt(C.pct) + '% · objetivo ' + (C.objetivoPct || 90) + '%', C.ptsPct, MAX.pct, COLOR_CMP.pct);
   h += desg('Tarea asignada', O.sinDatos ? 'sin datos' : O.diasAlDia + ' de ' + O.diasCargados + ' días al día (' + fmt(O.pct) + '%)', O.pts, MAX.own, COLOR_CMP.own);
-  h += desg('Campañas', K.recepcion ? 'Recepción · puntos fijos' : K.ganadas + ' ganadas con respaldo en 3CX · ' + K.puesto + '° del equipo' + (K.bonus ? ' · +' + K.bonus + ' por gestionar todas' : ''), K.pts, MAX.camp, COLOR_CMP.camp);
+  h += desg('Campañas', K.recepcion ? 'Recepción · puntos fijos' : K.ganadas + ' ganadas con respaldo en 3CX · ' + K.puesto + '° del equipo' + (K.bonus ? ' · +' + K.bonus + ' por gestionar todas' : '') + (K.bonusGestion ? ' · +' + K.bonusGestion + ' por ser quien más gestionó' : ''), K.pts, MAX.camp, COLOR_CMP.camp);
   h += desg('TMO', C.tmo === null ? 'sin datos' : C.tmoTxt + ' · objetivo 2:45', C.ptsTmo, MAX.tmo, COLOR_CMP.tmo);
   h += '</div>';
 
@@ -834,7 +834,7 @@ function vistaPuntaje() {
     tabla('% Llamadas atendidas (25) · objetivo 90%', [['≥ 90%', 25], ['85 – 89,9%', 21], ['80 – 84,9%', 17], ['75 – 79,9%', 13], ['70 – 74,9%', 9], ['60 – 69,9%', 5], ['&lt; 60%', 0]]) +
     '<p class="nota">Natasha (recepción): objetivo 75%. Misma escala corrida 15 puntos: ≥ 75% = 25, 70 – 74,9% = 21 … menos de 45% = 0.</p>' +
     tabla('Tarea asignada (20) · días al día ÷ días cargados', [['100%', 20], ['90 – 99%', 18], ['80 – 89%', 15], ['70 – 79%', 12], ['60 – 69%', 8], ['&lt; 60%', 4]]) +
-    tabla('Campañas (15) · ganadas con llamada atendida en 3CX', [['10 o más', 15], ['7 – 9', 12], ['5 – 6', 9], ['3 – 4', 6], ['1 – 2', 3], ['0', 0], ['Bonus si gestionó toda su planilla', '+5 (tope 15)'], ['Natasha (recepción)', 15]]) +
+    tabla('Campañas (15) · ganadas con llamada atendida en 3CX', [['10 o más', 15], ['7 – 9', 12], ['5 – 6', 9], ['3 – 4', 6], ['1 – 2', 3], ['0', 0], ['Bonus si gestionó toda su planilla', '+5 (tope 15)'], ['Si nadie gestionó todo: el que más gestionó', '+2 (tope 15)'], ['Natasha (recepción)', 15]]) +
     tabla('TMO (10) · objetivo 2:45', [['≤ 2:45', 10], ['2:46 – 3:00', 8], ['3:01 – 3:15', 6], ['3:16 – 3:30', 4], ['&gt; 3:30', 2]]) +
     tabla('Nivel según la EXP (puntaje total)', [['100', lvlHtml(100)], ['90 – 99', lvlHtml(90)], ['85 – 89', lvlHtml(85)], ['80 – 84', lvlHtml(80)], ['75 – 79', lvlHtml(75)], ['65 – 74', lvlHtml(65)], ['menos de 65', lvlHtml(0)]]) +
     '<div class="card"><h3>Evaluación especial (Piero y Shoanna)</h3><p class="nota" style="margin-top:6px">Encuestas (50): ≥90% 50 · 85–89 32 · 80–84 24 · 70–79 12 · &lt;70 0.<br>' +
@@ -1500,7 +1500,7 @@ function tarjetaCampanias(etiqueta, porNom, porNombre) {
   else if (r) aviso = '<div class="aviso bien"><span class="aviso-i">✓</span><div><b>Traído de la Torre de control</b><div>' + r.llamadas + ' llamadas salientes: ' + (r.dias3cx ? r.dias3cx + ' días por mail en la Torre (' + esc(fechaCorta(r.diasTorre[0])) + ' al ' + esc(fechaCorta(r.diasTorre[r.diasTorre.length - 1])) + ')' : 'ningún día por mail en la Torre') + (r.extras.length ? ' + ' + esc(r.extras.join(', ')) : '') + '. Revisá la tabla y tocá <b>Guardar campañas</b>.' +
     (!r.extras.length && (!r.dias3cx || r.diasTorre[0] > CAMP.mes + '-01') ? '<div class="aviso-extra">⚠ La Torre no tiene las salientes de todo el mes' + (r.dias3cx ? ' (arrancan el ' + esc(fechaCorta(r.diasTorre[0])) + ')' : '') + ': las ganadas de los otros días no van a tener respaldo. Sumá el CSV de salientes de 3CX del mes (outbound_calls) con el botón de arriba.</div>' : '') +
     (r.sinMapear.length ? '<div class="aviso-extra">⚠ Agentes de las planillas que no son de tus 6: ' + esc(r.sinMapear.join(', ')) + ' (se ignoran).</div>' : '') + '</div></div></div>';
-  let h = '<div class="h-sec">Campañas · ' + esc(etiqueta) + '</div><div class="card"><div class="sub">Cuentan solo las ganadas (Agendado) con una llamada <b>atendida</b> en 3CX a ese cliente. Quien gestionó todos los clientes de su planilla suma hasta 5 puntos más (tope 15).</div>' +
+  let h = '<div class="h-sec">Campañas · ' + esc(etiqueta) + '</div><div class="card"><div class="sub">Cuentan solo las ganadas (Agendado) con una llamada <b>atendida</b> en 3CX a ese cliente. Quien gestionó todos los clientes de su planilla suma hasta 5 puntos más (tope 15). Si nadie los gestionó todos, el que más gestionó suma 2.</div>' +
     '<p class="nota">' + (RESP.torreConectada ? '✓ Se actualizan solas cada hora desde la Torre de control. El botón es para traerlas ya y revisar el detalle.' : '⚠ Todavía no se actualizan solas: entrá una vez a la Torre de control en este navegador y volvé a abrir esta web.') + '</p>' + '<div class="acciones"><button class="btn pri" type="button" id="btnTorre">Traer de Torre de control</button>' + (r ? '<span class="btn file">Sumar salientes de 3CX (CSV)<input type="file" accept=".csv,text/csv" id="campSalientes" multiple></span>' : '') + '</div>' + aviso +
     '<form id="fCamp"><div class="scroll"><table class="t" style="margin-top:10px"><thead><tr><th>Agente</th><th class="r">Asignadas</th><th class="r">Gestionadas</th><th class="r">Ganadas</th><th class="r">Con respaldo</th><th>Gestionó todas</th></tr></thead><tbody>' +
     porNom.map((ag) => {
@@ -1508,7 +1508,7 @@ function tarjetaCampanias(etiqueta, porNom, porNombre) {
       const a = porNombre(ag.nombre), t = r && r.porAgente[ag.nombre];
       const val = t ? t.respaldadas : (a && a.campanas.cargado ? a.campanas.ganadas : '');
       const todas = t ? t.todas : !!(a && a.campanas.gestionoTodas);
-      return '<tr data-camp="' + esc(ag.nombre) + '"' + (t ? ' data-sinresp="' + t.sinRespaldo.length + '" data-detalle="' + esc(t.ganadas + ' ganadas, ' + t.respaldadas + ' con respaldo; ' + t.gestionadas + '/' + t.asignadas + ' gestionadas') + '"' : '') + '><td class="txt"><b>' + esc(ag.nombre) + '</b>' +
+      return '<tr data-camp="' + esc(ag.nombre) + '"' + (t ? ' data-sinresp="' + t.sinRespaldo.length + '" data-gest="' + t.gestionadas + '" data-detalle="' + esc(t.ganadas + ' ganadas, ' + t.respaldadas + ' con respaldo; ' + t.gestionadas + '/' + t.asignadas + ' gestionadas') + '"' : '') + '><td class="txt"><b>' + esc(ag.nombre) + '</b>' +
         (t && t.sinRespaldo.length ? '<details><summary class="nota" style="cursor:pointer">' + t.sinRespaldo.length + ' sin respaldo</summary><div class="nota">' + t.sinRespaldo.map(esc).join('<br>') + '</div></details>' : '') + '</td>' +
         '<td class="r">' + (t ? t.asignadas : '—') + '</td><td class="r">' + (t ? t.gestionadas : '—') + '</td><td class="r">' + (t ? t.ganadas : '—') + '</td>' +
         '<td class="r"><input class="inp sm" type="number" min="0" step="1" inputmode="numeric" name="ganadas" value="' + val + '" style="width:80px;text-align:right"></td>' +
@@ -1519,15 +1519,15 @@ function tarjetaCampanias(etiqueta, porNom, porNombre) {
 }
 
 function guardarCampaniasForm(fc) {
-  const valores = {}, todas = {}, sinRespaldo = {}, detalle = {};
+  const valores = {}, todas = {}, sinRespaldo = {}, detalle = {}, gestionadas = {};
   fc.querySelectorAll('tr[data-camp]').forEach((tr) => {
     const n = tr.dataset.camp, v = tr.querySelector('input[name=ganadas]').value;
     if (v === '') return;
     valores[n] = Number(v);
     todas[n] = tr.querySelector('input[name=todas]').checked;
-    if (tr.dataset.sinresp !== undefined) { sinRespaldo[n] = Number(tr.dataset.sinresp); detalle[n] = tr.dataset.detalle; }
+    if (tr.dataset.sinresp !== undefined) { sinRespaldo[n] = Number(tr.dataset.sinresp); detalle[n] = tr.dataset.detalle; gestionadas[n] = Number(tr.dataset.gest); }
   });
-  guardar(fc.querySelector('button[type=submit]'), 'guardarCampanas', { mes: mesDeCarga(), valores: valores, todas: todas, sinRespaldo: sinRespaldo, detalle: detalle }, 'Campañas guardadas');
+  guardar(fc.querySelector('button[type=submit]'), 'guardarCampanas', { mes: mesDeCarga(), valores: valores, todas: todas, sinRespaldo: sinRespaldo, detalle: detalle, gestionadas: gestionadas }, 'Campañas guardadas');
 }
 
 function avisosHtml() {
