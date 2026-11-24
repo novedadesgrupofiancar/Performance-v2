@@ -334,6 +334,12 @@ table.t .r { text-align: right; }
 .cita { color: var(--text2); font-size: 13px; padding-top: 6px; }
 .seek { border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); border-radius: var(--radius-pill); font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
 .nota-cal { font-weight: 700; } .nota-cal.Correcto { color: var(--green); } .nota-cal.Regular { color: var(--yellow); } .nota-cal.Incorrecta { color: var(--red); }
+.instr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+.instr > div { background: var(--s2); border-radius: var(--radius-sm); padding: 12px; font-size: 13px; line-height: 1.5; }
+.instr .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.instr code { font-family: var(--mono); font-size: 12px; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+@media (max-width: 900px) { .instr { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .instr { grid-template-columns: 1fr; } }
 .trans { white-space: pre-wrap; max-height: 360px; overflow: auto; font-size: 12px; background: var(--s2); padding: 12px; border-radius: var(--radius-sm); margin-top: 12px; }
 @media (max-width: 640px) { .crit { grid-template-columns: 1fr; gap: 4px; } .crit .cn, .cita { padding-top: 0; } }
 </style>
@@ -1809,6 +1815,12 @@ function vistaCalidad() {
   let h = '<div id="vistaMes"><div class="banner"><span class="grow"><b>Calidad · ' + esc(info ? info.etiqueta : MES) + '.</b> ' +
     'Ranking aparte: no suma a la Liga. Cuenta solo lo que el coordinador confirmó. Cada criterio: Correcto 20 · Regular 10 · Incorrecta 0.</span></div>';
   if (admin) {
+    h += '<div class="card" style="margin-bottom:14px"><h3>Instructivo</h3><div class="instr">' +
+      '<div><span class="num">1</span><br><b>En 3CX</b>, con la extensión de Claude, ejecutá la skill <code>llamadas-3cx-agentes</code>. Te baja un ZIP.</div>' +
+      '<div><span class="num">2</span><br><b>Soltá el ZIP acá abajo</b>, en "Cargar llamadas". Dejá esta pestaña abierta hasta que termine.</div>' +
+      '<div><span class="num">3</span><br><b>Acá mismo</b>, en la extensión de Claude, ejecutá:<br><code>calidad contact</code> regulares<br><code>calidad cx</code> Piero y Shoanna</div>' +
+      '<div><span class="num">4</span><br><b>Revisá</b> cada llamada "para revisar" y tocá <b>Confirmar</b>. Ahí cuenta y la ve el agente.</div>' +
+      '</div></div>';
     h += '<div class="card" style="margin-bottom:14px"><h3>Cargar llamadas</h3>' +
       '<div class="sub">Audios de 3CX (.wav) o el ZIP con todas. Se reparten solas por agente y se transcriben acá, sin costo.</div>' +
       '<label class="drop" id="dropCal" for="inpCal"><b>Soltá acá los audios o el ZIP</b><span class="muted">o tocá para elegirlos</span></label>' +
