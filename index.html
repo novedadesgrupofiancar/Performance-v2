@@ -314,6 +314,28 @@ table.t .r { text-align: right; }
 }
 @media (min-width: 901px) { .cmps { display: contents; } }
 @media (max-width: 420px) { .f-row { grid-template-columns: 1fr; } .errs { grid-template-columns: 1fr; } }
+/* Calidad */
+.drop { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; text-align: center; border: 2px dashed var(--border2); border-radius: var(--radius-md); padding: 22px 16px; cursor: pointer; background: var(--s2); }
+.drop.sobre { border-color: var(--accent); background: var(--accent-soft); }
+.cola-h { margin: 12px 0 6px; font-size: 13px; }
+.cola-it { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.cola-it .ci { font-weight: 700; text-align: center; }
+.cola-it .nom { overflow-wrap: anywhere; }
+.cola-it.lista .ci { color: var(--green); } .cola-it.error .ci, .cola-it.sin-agente .ci { color: var(--red); } .cola-it.transcribiendo .ci, .cola-it.subiendo .ci { color: var(--accent); }
+.est { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: var(--radius-pill); border: 1px solid currentColor; white-space: nowrap; }
+.est.pendiente { color: var(--muted); } .est.borrador { color: var(--yellow); } .est.confirmada { color: var(--green); }
+.cal-ll { display: grid; grid-template-columns: 1fr auto 44px; gap: 10px; align-items: center; width: 100%; padding: 8px 4px; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.cal-ll:hover { background: var(--s2); }
+.cal-ll b { text-align: right; font-size: 16px; }
+.cal-rk td { vertical-align: middle; font-family: var(--font); }
+.cal-rk .ag { display: flex; gap: 10px; align-items: center; }
+.crit { display: grid; grid-template-columns: 170px 140px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); align-items: start; font-size: 14px; }
+.crit .cn { font-weight: 600; padding-top: 6px; }
+.cita { color: var(--text2); font-size: 13px; padding-top: 6px; }
+.seek { border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); border-radius: var(--radius-pill); font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
+.nota-cal { font-weight: 700; } .nota-cal.Correcto { color: var(--green); } .nota-cal.Regular { color: var(--yellow); } .nota-cal.Incorrecta { color: var(--red); }
+.trans { white-space: pre-wrap; max-height: 360px; overflow: auto; font-size: 12px; background: var(--s2); padding: 12px; border-radius: var(--radius-sm); margin-top: 12px; }
+@media (max-width: 640px) { .crit { grid-template-columns: 1fr; gap: 4px; } .crit .cn, .cita { padding-top: 0; } }
 </style>
 </head>
 <body>
@@ -525,7 +547,7 @@ function render() {
   sel.innerHTML = RESP.meses.map((m) => '<option value="' + m.mes + '"' + (m.mes === MES ? ' selected' : '') + '>' +
     esc(m.etiqueta) + (m.enCurso ? ' · en curso' : '') + (admin && !m.publicado ? ' · borrador' : '') + '</option>').join('');
   // Pestañas
-  const tabs = [['ranking', 'Ranking'], ['especiales', 'Evaluación especial'], ['puntaje', 'Cómo se calcula']];
+  const tabs = [['ranking', 'Ranking'], ['especiales', 'Evaluación especial'], ['calidad', 'Calidad'], ['puntaje', 'Cómo se calcula']];
   if (!admin && !esEspecial(yo)) tabs.splice(1, 1);   // los agentes regulares no ven la evaluación especial
   if (admin) { tabs.splice(1, 0, ['control', 'Control de leads']); tabs.push(['carga', 'Carga de datos']); }
   if (!tabs.some((t) => t[0] === TAB)) TAB = 'ranking';
@@ -536,6 +558,7 @@ function render() {
     html += '<div class="vacio"><b>Todavía no hay meses publicados</b>Cuando el coordinador publique el mes, lo vas a ver acá.</div>';
   } else if (TAB === 'ranking') html += vistaRanking();
   else if (TAB === 'especiales') html += vistaEspeciales();
+  else if (TAB === 'calidad') html += vistaCalidad();
   else if (TAB === 'puntaje') html += vistaPuntaje();
   else if (TAB === 'carga') html += vistaCarga();
   else if (TAB === 'control') html += vistaControl();
@@ -543,6 +566,7 @@ function render() {
   if (TAB === 'carga') prepararCarga();
   if (TAB === 'control') prepararControl();
   if (TAB === 'especiales' && admin) prepararEspeciales();
+  if (TAB === 'calidad' && admin) prepararCalidad();
   $('pie').textContent = 'Datos: planilla de Google · ' + (admin ? 'modo admin' : 'modo agente (solo lectura)') + (MODO_MOCK ? ' · BACKEND DE PRUEBA' : '');
 }
 
@@ -1762,6 +1786,374 @@ async function exportarPng() {
 }
 
 // ============================================================================
+// CALIDAD DE LLAMADAS
+// 1) El admin carga los audios (o el ZIP de 3CX): se reparten solos por agente según el nombre del archivo.
+// 2) Whisper (IA gratis de voz a texto) los transcribe ACÁ, en el navegador: el audio no sale de la PC
+//    salvo para guardarse en el Drive de la planilla. Usa la placa de video si puede (WebGPU).
+// 3) Cada transcripción se sube a la planilla como "pendiente". Las skills calidad-contact / calidad-cx
+//    (extensión de Claude) las evalúan; acá el coordinador revisa y confirma.
+// ============================================================================
+const NOTAS_CAL = { Correcto: 20, Regular: 10, Incorrecta: 0 };
+const COLA = [];            // { clave, nombre, blob, agente, fecha, id, estado, msg }
+let COLA_CORRIENDO = false;
+let WHISPER = null;         // { worker, espera: Map }
+let WHISPER_ESTADO = '';    // texto de carga del modelo
+const AUDIO_EXT = /\.(wav|mp3|m4a|ogg|webm)$/i;
+
+function calidadMes() { return (RESP && RESP.calidad && RESP.calidad[MES]) || null; }
+function equipoCompleto() { return RESP.equipo.agentes.concat(RESP.equipo.especiales); }
+function rubricaDeAgente(nombre) { return esEspecial(nombre) ? 'cx' : 'contact'; }
+
+function vistaCalidad() {
+  const admin = esAdmin(), info = mesInfo(MES), c = calidadMes();
+  let h = '<div id="vistaMes"><div class="banner"><span class="grow"><b>Calidad · ' + esc(info ? info.etiqueta : MES) + '.</b> ' +
+    'Ranking aparte: no suma a la Liga. Cuenta solo lo que el coordinador confirmó. Cada criterio: Correcto 20 · Regular 10 · Incorrecta 0.</span></div>';
+  if (admin) {
+    h += '<div class="card" style="margin-bottom:14px"><h3>Cargar llamadas</h3>' +
+      '<div class="sub">Audios de 3CX (.wav) o el ZIP con todas. Se reparten solas por agente y se transcriben acá, sin costo.</div>' +
+      '<label class="drop" id="dropCal" for="inpCal"><b>Soltá acá los audios o el ZIP</b><span class="muted">o tocá para elegirlos</span></label>' +
+      '<input type="file" id="inpCal" multiple accept=".wav,.mp3,.m4a,.ogg,.webm,.zip,audio/*,application/zip" hidden>' +
+      '<div id="colaCal">' + colaHtml() + '</div></div>';
+    if (c && c.pendientes) h += '<div class="aviso info"><span class="aviso-i">…</span><div><b>' + c.pendientes + ' llamada' + (c.pendientes > 1 ? 's' : '') + ' esperando evaluación.</b> Abrí la extensión de Claude con esta página y escribí <b>calidad contact</b> (regulares) o <b>calidad cx</b> (Piero y Shoanna).</div></div>';
+    if (c && c.borradores) h += '<div class="aviso"><span class="aviso-i">✎</span><div><b>' + c.borradores + (c.borradores > 1 ? ' evaluaciones' : ' evaluación') + ' para revisar.</b> Abrí cada llamada marcada como "para revisar", corregí lo que haga falta y confirmala.</div></div>';
+  }
+  // Ranking
+  h += '<div class="h-sec">Ranking de calidad</div>';
+  if (!c || !c.ranking.length) h += '<p class="nota">Todavía no hay llamadas confirmadas este mes.</p>';
+  else {
+    h += '<div class="card scroll" style="padding:0"><table class="t cal-rk"><thead><tr><th>#</th><th>Agente</th><th class="r">Llamadas</th><th class="r">Promedio</th><th>A trabajar</th></tr></thead><tbody>';
+    c.ranking.forEach((x) => {
+      h += '<tr><td class="pos' + (x.puesto === 1 ? ' p1' : '') + '" style="font-size:20px">' + x.puesto + '</td>' +
+        '<td><div class="ag">' + avatar(x.nombre, 32) + '<div><b>' + esc(x.nombre) + '</b><span>' + (x.rubrica === 'cx' ? 'Encuestas' : 'Contact center') + '</span></div></div></td>' +
+        '<td class="r">' + x.llamadas + '</td><td class="r"><span class="exp c-' + semaforoDe(x.promedio) + '" style="font-size:24px">' + fmt(x.promedio) + '</span></td>' +
+        '<td class="t2">' + (x.flojo === undefined ? '' : x.flojo ? esc(x.flojo) : '—') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+  }
+  // Llamadas por agente
+  const llamadas = c ? c.llamadas : [];
+  const nombres = admin ? equipoCompleto().map((a) => a.nombre) : [usuario()];
+  h += '<div class="h-sec">' + (admin ? 'Llamadas por agente' : 'Tus llamadas evaluadas') + '</div><div class="grid2">';
+  nombres.forEach((n) => {
+    const suyas = llamadas.filter((l) => l.agente === n);
+    h += '<div class="card"><div class="ag" style="margin-bottom:8px">' + avatar(n, 36) + '<div><b>' + esc(n) + '</b><span>' + (rubricaDeAgente(n) === 'cx' ? 'Rúbrica de encuestas' : 'Rúbrica de contact center') + ' · ' + suyas.length + ' llamada' + (suyas.length === 1 ? '' : 's') + '</span></div></div>';
+    if (!suyas.length) h += '<p class="nota">' + (admin ? 'Sin llamadas cargadas este mes.' : 'Todavía no tenés llamadas evaluadas este mes.') + '</p>';
+    suyas.forEach((l) => {
+      h += '<button class="cal-ll" data-llamada="' + esc(l.id) + '"><span>' + fechaHora(l.fecha) + ' <span class="muted">· ' + esc(l.duracion) + '</span></span>' +
+        estadoChip(l.estado) + '<b class="' + (l.puntaje === null ? 'muted' : 'c-' + semaforoDe(l.puntaje)) + '">' + (l.puntaje === null ? '—' : l.puntaje) + '</b></button>';
+    });
+    h += '</div>';
+  });
+  h += '</div></div>';
+  return h;
+}
+
+function estadoChip(e) {
+  const t = { pendiente: 'sin evaluar', borrador: 'para revisar', confirmada: 'confirmada' }[e] || e;
+  return '<span class="est ' + esc(e) + '">' + t + '</span>';
+}
+function fechaHora(f) { const d = String(f || ''); return d.length >= 10 ? fechaCorta(d.slice(0, 10)) + (d.length > 11 ? ' ' + d.slice(11, 16) : '') : esc(d); }
+
+// ---------------------------------------------------------------- cola de carga
+function colaHtml() {
+  if (!COLA.length) return '<p class="nota" style="margin-top:10px">Tarda unos 3 minutos por cada llamada de 5 minutos. Dejá esta pestaña abierta mientras trabaja: cada llamada se guarda apenas termina.</p>';
+  const hechas = COLA.filter((x) => ['lista', 'duplicada', 'error'].indexOf(x.estado) >= 0).length;
+  let h = '<div class="cola-h"><b>' + hechas + ' de ' + COLA.length + '</b>' + (COLA_CORRIENDO ? ' · trabajando, no cierres esta pestaña' : ' · terminado') +
+    (WHISPER_ESTADO ? '<div class="muted">' + esc(WHISPER_ESTADO) + '</div>' : '') + '</div>';
+  COLA.forEach((x) => {
+    const est = { espera: ['…', 'en espera'], transcribiendo: ['◔', 'transcribiendo' + (x.msg ? ' · ' + x.msg : '')], subiendo: ['↑', 'guardando'], lista: ['✓', 'guardada · ' + (x.msg || '')],
+      duplicada: ['=', 'ya estaba cargada'], error: ['✗', x.msg || 'error'], 'sin-agente': ['?', 'no reconozco el agente'] }[x.estado];
+    h += '<div class="cola-it ' + x.estado + '"><span class="ci">' + est[0] + '</span><div><div class="nom">' + esc(x.nombre) + '</div><div class="muted">' +
+      (x.agente ? esc(x.agente) + ' · ' : '') + esc(est[1]) + '</div>' +
+      (x.estado === 'sin-agente' ? '<select class="inp" data-asignar="' + x.clave + '" style="margin-top:4px;max-width:260px"><option value="">¿De quién es?</option>' +
+        equipoCompleto().map((a) => '<option>' + esc(a.nombre) + '</option>').join('') + '</select>' : '') + '</div></div>';
+  });
+  return h;
+}
+function pintarCola() { const el = $('colaCal'); if (el) el.innerHTML = colaHtml(); }
+
+/** Agente y fecha a partir del nombre del archivo de 3CX: "[Piero Paganini]_1135-099159637_20261028183443(3671).wav". */
+function datosDeArchivo(nombre) {
+  const base = String(nombre).split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  const m = base.match(/^\[([^\]]+)\]_(\d{3,5})-[^_]*_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/);
+  const out = { id: base, agente: null, fecha: null };
+  if (!m) return out;
+  out.fecha = m[3] + '-' + m[4] + '-' + m[5] + ' ' + m[6] + ':' + m[7];
+  const n = sinTildes(m[1]), eq = equipoCompleto();
+  const a = eq.filter((x) => sinTildes(x.nombre) === n)[0] || eq.filter((x) => sinTildes(x.nombre).split(' ')[0] === n.split(' ')[0])[0] || eq.filter((x) => x.ext === m[2])[0];
+  out.agente = a ? a.nombre : null;
+  return out;
+}
+
+function idsCargados() {
+  const s = {};
+  Object.keys(RESP.calidad || {}).forEach((m) => RESP.calidad[m].llamadas.forEach((l) => { s[l.id] = true; }));
+  return s;
+}
+
+async function agregarArchivosCalidad(files) {
+  const lista = [];
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+        const zip = await window.JSZip.loadAsync(f);
+        const entradas = Object.values(zip.files).filter((e) => !e.dir && AUDIO_EXT.test(e.name));
+        if (!entradas.length) toast('El ZIP "' + f.name + '" no tiene audios.', true);
+        for (const e of entradas) lista.push({ nombre: e.name.split('/').pop(), blob: await e.async('blob'), mod: e.date });
+      } catch (e) { toast('No se pudo abrir el ZIP: ' + e.message, true); }
+    } else if (AUDIO_EXT.test(f.name) || /^audio\//.test(f.type)) lista.push({ nombre: f.name, blob: f, mod: new Date(f.lastModified) });
+  }
+  if (!lista.length) { toast('No encontré audios para cargar.', true); return; }
+  const ya = idsCargados();
+  lista.forEach((x) => {
+    const d = datosDeArchivo(x.nombre);
+    if (COLA.some((c) => c.id === d.id)) return;
+    const fecha = d.fecha || (x.mod ? x.mod.getFullYear() + '-' + String(x.mod.getMonth() + 1).padStart(2, '0') + '-' + String(x.mod.getDate()).padStart(2, '0') + ' ' + String(x.mod.getHours()).padStart(2, '0') + ':' + String(x.mod.getMinutes()).padStart(2, '0') : hoyISO());
+    COLA.push({ clave: 'c' + COLA.length, nombre: x.nombre, blob: x.blob, agente: d.agente, fecha: fecha, id: d.id,
+      estado: ya[d.id] ? 'duplicada' : d.agente ? 'espera' : 'sin-agente', msg: '' });
+  });
+  pintarCola();
+  procesarCola();
+}
+
+function cargarScript(src) {
+  return new Promise((ok, mal) => {
+    if (document.querySelector('script[src="' + src + '"]')) return ok();
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('no se pudo descargar ' + src)); document.head.appendChild(s);
+  });
+}
+
+async function procesarCola() {
+  if (COLA_CORRIENDO) return;
+  COLA_CORRIENDO = true;
+  const meses = {};
+  let x;
+  try {
+    while ((x = COLA.filter((c) => c.estado === 'espera')[0])) {
+      try {
+        x.estado = 'transcribiendo'; x.msg = ''; pintarCola();
+        const audio = await audioA16k(x.blob);
+        const seg = audio.length / 16000;
+        x.msg = segTxt(seg) + ' de audio · unos ' + Math.max(1, Math.round(seg * 0.65 / 60)) + ' min'; pintarCola();
+        const texto = await transcribir(audio);
+        if (!texto.trim()) throw new Error('no se escuchó nada en el audio');
+        x.estado = 'subiendo'; pintarCola();
+        const b64 = x.blob.size <= 25 * 1024 * 1024 ? await aBase64(x.blob) : '';
+        const r = await apiPost('subirLlamadaCalidad', { agente: x.agente, id: x.id, fecha: x.fecha, duracion: segTxt(seg), transcripcion: texto,
+          audio: b64, nombreArchivo: x.nombre, tipoAudio: x.blob.type || 'audio/wav' });
+        if (r.duplicada) x.estado = 'duplicada';
+        else { x.estado = 'lista'; x.msg = etiquetaDe(r.mes); meses[r.mes] = true; }
+      } catch (e) { x.estado = 'error'; x.msg = 'no se pudo: ' + e.message; }
+      x.blob = null;
+      pintarCola();
+    }
+  } finally { COLA_CORRIENDO = false; }
+  pintarCola();
+  if (Object.keys(meses).length) {
+    try { await refrescar(); } catch (e) {}
+    const m = Object.keys(meses);
+    if (m.indexOf(MES) < 0 && RESP.datos[m[0]]) { MES = m[0]; render(); }
+    toast('Llamadas guardadas. Ya se pueden evaluar con la extensión de Claude.');
+  }
+}
+
+async function audioA16k(blob) {
+  const ctx = new OfflineAudioContext(1, 16000, 16000);
+  const ab = await ctx.decodeAudioData(await blob.arrayBuffer());
+  const a = ab.getChannelData(0);
+  if (ab.numberOfChannels < 2) return a;
+  const b = ab.getChannelData(1), m = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) m[i] = (a[i] + b[i]) / 2;
+  return m;
+}
+
+function aBase64(blob) {
+  return new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => mal(r.error); r.readAsDataURL(blob); });
+}
+
+// Whisper corre en un worker aparte para no trabar la página.
+const WHISPER_SRC = `
+import { pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
+let asr = null;
+const prog = (p) => { if (p.status === 'progress' && p.total) postMessage({ tipo: 'carga', pct: Math.round(p.loaded / p.total * 100) }); };
+async function cargar() {
+  if (asr) return asr;
+  let gpu = false;
+  try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) {}
+  if (gpu) {
+    try { asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-small', { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, progress_callback: prog }); }
+    catch (e) { gpu = false; }
+  }
+  if (!asr) asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-small', { device: 'wasm', dtype: 'q8', progress_callback: prog });
+  postMessage({ tipo: 'listo', gpu: gpu });
+  return asr;
+}
+onmessage = async (e) => {
+  const id = e.data.id;
+  try {
+    const m = await cargar();
+    const r = await m(e.data.audio, { language: 'spanish', task: 'transcribe', chunk_length_s: 30, stride_length_s: 5, return_timestamps: true });
+    postMessage({ tipo: 'texto', id: id, chunks: r.chunks || [{ timestamp: [0], text: r.text }] });
+  } catch (err) { postMessage({ tipo: 'error', id: id, error: String(err && err.message || err) }); }
+};`;
+
+function transcribir(audio) {
+  if (MODO_MOCK && Q.get('whisper') === 'falso') {
+    return new Promise((ok) => setTimeout(() => ok('[0:00] Buenas tardes, mi nombre es (prueba).\n[0:05] ¿En qué te puedo ayudar?'), 200));
+  }
+  if (!WHISPER) {
+    const worker = new Worker(URL.createObjectURL(new Blob([WHISPER_SRC], { type: 'text/javascript' })), { type: 'module' });
+    WHISPER = { worker: worker, espera: new Map(), n: 0 };
+    WHISPER_ESTADO = 'Preparando la IA de transcripción (la primera vez baja unos 250 MB)…';
+    worker.onmessage = (e) => {
+      const d = e.data;
+      if (d.tipo === 'carga') { WHISPER_ESTADO = 'Bajando la IA de transcripción (solo la primera vez): ' + d.pct + '%'; pintarCola(); return; }
+      if (d.tipo === 'listo') { WHISPER_ESTADO = d.gpu ? '' : 'Sin placa de video disponible: va a tardar el doble.'; pintarCola(); return; }
+      const p = WHISPER.espera.get(d.id);
+      if (!p) return;
+      WHISPER.espera.delete(d.id);
+      if (d.tipo === 'error') p.mal(new Error(d.error));
+      else p.ok(d.chunks.map((c) => '[' + segTxt((c.timestamp && c.timestamp[0]) || 0) + '] ' + String(c.text || '').trim()).filter((l) => !/\]\s*$/.test(l)).join('\n'));
+    };
+    worker.onerror = (e) => { WHISPER.espera.forEach((p) => p.mal(new Error('falló la IA de transcripción (' + (e.message || 'sin detalle') + ')'))); WHISPER.espera.clear(); WHISPER = null; };
+  }
+  const id = ++WHISPER.n;
+  return new Promise((ok, mal) => { WHISPER.espera.set(id, { ok: ok, mal: mal }); WHISPER.worker.postMessage({ id: id, audio: audio }, [audio.buffer]); });
+}
+
+function prepararCalidad() {
+  const inp = $('inpCal'), drop = $('dropCal');
+  if (!inp) return;
+  inp.addEventListener('change', () => { agregarArchivosCalidad(Array.from(inp.files)); inp.value = ''; });
+  drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('sobre'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('sobre'));
+  drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('sobre'); agregarArchivosCalidad(Array.from(ev.dataTransfer.files)); });
+  $('colaCal').addEventListener('change', (ev) => {
+    const s = ev.target.closest('[data-asignar]');
+    if (!s || !s.value) return;
+    const x = COLA.filter((c) => c.clave === s.dataset.asignar)[0];
+    if (x) { x.agente = s.value; x.estado = 'espera'; pintarCola(); procesarCola(); }
+  });
+}
+
+// ---------------------------------------------------------------- ficha de una llamada
+let AUDIO_URL = null;
+
+function abrirLlamada(id) {
+  const c = calidadMes(), l = c && c.llamadas.filter((x) => x.id === id)[0];
+  if (!l) return;
+  const admin = esAdmin(), rub = RESP.rubricas[l.rubrica] || RESP.rubricas.contact;
+  if (AUDIO_URL) { URL.revokeObjectURL(AUDIO_URL); AUDIO_URL = null; }
+  let h = '<div class="ov" data-cerrar="1"><div class="modal" role="dialog" aria-label="Llamada de ' + esc(l.agente) + '" data-cal="' + esc(l.id) + '">';
+  h += '<div class="modal-h">' + avatar(l.agente, 56) + '<div class="grow"><h2>' + esc(l.agente) + '</h2><div class="t2" style="font-size:13px">' + fechaHora(l.fecha) + ' · ' + esc(l.duracion) + ' · ' + esc(rub.nombre) + '</div>' +
+    '<div style="margin-top:6px">' + estadoChip(l.estado) + '</div></div>' +
+    '<div style="text-align:right"><div class="big" id="calTotal">' + (l.puntaje === null ? '—' : l.puntaje) + '</div><div class="exp-l" style="margin:0">/ 100</div></div>' +
+    '<button class="x" data-cerrar="1" aria-label="Cerrar">✕</button></div><div class="modal-b">';
+  h += '<div id="calAudio">' + (l.tieneAudio ? '<button class="btn" data-cal-accion="audio">▶ Escuchar la llamada</button>' : '<p class="nota">Sin audio guardado.</p>') + '</div>';
+  if (l.estado === 'pendiente') h += '<div class="aviso info"><span class="aviso-i">…</span><div>Todavía no la evaluó Claude. Podés esperar a la skill o evaluarla vos acá.</div></div>';
+  h += '<div class="h-sec">Evaluación</div>';
+  rub.criterios.forEach((nombre, i) => {
+    const cr = (l.criterios || []).filter((x) => sinTildes(x.criterio) === sinTildes(nombre))[0] || {};
+    h += '<div class="crit"><div class="cn">' + esc(nombre) + '</div><div>' +
+      (admin ? '<select class="inp" data-crit="' + i + '"><option value="">—</option>' + Object.keys(NOTAS_CAL).map((n) => '<option' + (cr.nota === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+        : '<span class="nota-cal ' + (cr.nota || '') + '">' + esc(cr.nota || '—') + '</span>') + '</div>' +
+      '<div class="cita">' + (cr.minuto ? '<button class="seek" data-seek="' + esc(cr.minuto) + '" title="Escuchar desde ese momento">▶ ' + esc(cr.minuto) + '</button> ' : '') + esc(cr.cita || '') + '</div></div>';
+  });
+  h += '<div class="h-sec">Feedback</div>' + (admin ? '<textarea class="inp" id="calObs" rows="4">' + esc(l.obs) + '</textarea>' : '<p>' + (esc(l.obs) || '<span class="muted">Sin comentarios.</span>') + '</p>');
+  if (admin) {
+    h += '<div class="acciones" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn pri" data-cal-accion="confirmar">Confirmar</button>' +
+      '<button class="btn" data-cal-accion="borrador">Guardar sin confirmar</button>' +
+      '<button class="btn" data-cal-accion="transcripcion">Ver transcripción</button>' +
+      '<span class="grow"></span><button class="btn" data-cal-accion="borrar" style="color:var(--red)">Borrar llamada</button></div>' +
+      '<div id="calMsg"></div><pre class="trans" id="calTrans" hidden></pre>';
+  }
+  h += '</div></div></div>';
+  $('capaModal').innerHTML = h;
+  document.body.style.overflow = 'hidden';
+}
+
+function criteriosDelForm(l) {
+  const rub = RESP.rubricas[l.rubrica] || RESP.rubricas.contact;
+  return rub.criterios.map((nombre, i) => {
+    const prev = (l.criterios || []).filter((x) => sinTildes(x.criterio) === sinTildes(nombre))[0] || {};
+    const s = document.querySelector('[data-crit="' + i + '"]');
+    return { criterio: nombre, nota: s ? s.value : '', cita: prev.cita || '', minuto: prev.minuto || '' };
+  });
+}
+
+function recalcularTotalCal() {
+  const sel = Array.from(document.querySelectorAll('[data-crit]'));
+  const el = $('calTotal');
+  if (!el || !sel.length) return;
+  el.textContent = sel.every((s) => s.value) ? sel.reduce((t, s) => t + NOTAS_CAL[s.value], 0) : '—';
+}
+
+function msgCal(txt, cls) { const m = $('calMsg'); if (m) m.innerHTML = '<div class="aviso ' + (cls || 'info') + '"><span class="aviso-i">' + (cls === 'mal' ? '✗' : cls === 'bien' ? '✓' : '…') + '</span><div>' + esc(txt) + '</div></div>'; }
+
+async function accionLlamada(accion, btn) {
+  const modal = document.querySelector('[data-cal]');
+  if (!modal) return;
+  const id = modal.dataset.cal, l = calidadMes().llamadas.filter((x) => x.id === id)[0];
+  if (accion === 'audio') return cargarAudioLlamada(id);
+  if (accion === 'transcripcion') {
+    const pre = $('calTrans');
+    if (!pre.hidden) { pre.hidden = true; return; }
+    btn.disabled = true; msgCal('Trayendo la transcripción…');
+    try { const r = await apiPost('listarCalidad', { id: id }); pre.textContent = r.llamadas[0] ? r.llamadas[0].transcripcion : ''; pre.hidden = false; $('calMsg').innerHTML = ''; }
+    catch (e) { msgCal('No se pudo traer: ' + e.message, 'mal'); }
+    btn.disabled = false; return;
+  }
+  if (accion === 'borrar') {
+    if (!confirm('¿Borrar esta llamada de ' + l.agente + '? Se borra la evaluación y el audio va a la papelera de Drive.')) return;
+    btn.disabled = true; msgCal('Borrando…');
+    try { await apiPost('borrarCalidad', { id: id }); cerrarFicha(); await refrescar(); toast('Llamada borrada'); }
+    catch (e) { msgCal('No se borró: ' + e.message, 'mal'); btn.disabled = false; }
+    return;
+  }
+  const criterios = criteriosDelForm(l), confirmar = accion === 'confirmar';
+  if (criterios.some((c) => !c.nota)) { msgCal('Falta poner la nota de ' + criterios.filter((c) => !c.nota).map((c) => c.criterio).join(', ') + '.', 'mal'); return; }
+  btn.disabled = true; msgCal(confirmar ? 'Confirmando…' : 'Guardando…');
+  try {
+    const r = await apiPost('guardarEvaluacionCalidad', { confirmar: confirmar, evaluaciones: [{ id: id, criterios: criterios, obs: $('calObs').value }] });
+    if (!r.guardadas) throw new Error((r.omitidas || []).join('; ') || 'no se guardó');
+    await refrescar();
+    abrirLlamada(id);
+    msgCal(confirmar ? 'Confirmada: ya cuenta para el ranking de calidad y ' + l.agente.split(' ')[0] + ' la puede ver.' : 'Guardada sin confirmar.', 'bien');
+  } catch (e) { msgCal('No se guardó: ' + e.message, 'mal'); btn.disabled = false; }
+}
+
+async function cargarAudioLlamada(id, desde) {
+  const cont = $('calAudio');
+  if (!cont) return;
+  let a = $('audCal');
+  if (!a) {
+    cont.innerHTML = '<p class="nota">Cargando el audio…</p>';
+    try {
+      const r = await apiPost('audioCalidad', { id: id });
+      const bytes = Uint8Array.from(atob(r.audio), (ch) => ch.charCodeAt(0));
+      AUDIO_URL = URL.createObjectURL(new Blob([bytes], { type: r.tipo || 'audio/wav' }));
+      cont.innerHTML = '<audio id="audCal" controls preload="auto" src="' + AUDIO_URL + '" style="width:100%"></audio>';
+      a = $('audCal');
+    } catch (e) { cont.innerHTML = '<div class="aviso mal"><span class="aviso-i">✗</span><div>No se pudo cargar el audio: ' + esc(e.message) + '</div></div>'; return; }
+  }
+  if (desde !== undefined) { a.currentTime = Math.max(0, desde - 2); }
+  a.play().catch(() => {});
+}
+
+function segDeMinuto(t) { const p = String(t).split(':').map(Number); return p.length === 2 ? p[0] * 60 + p[1] : p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : 0; }
+
+$('capaModal').addEventListener('click', (ev) => {
+  const s = ev.target.closest('[data-seek]');
+  if (s) { const m = document.querySelector('[data-cal]'); if (m) cargarAudioLlamada(m.dataset.cal, segDeMinuto(s.dataset.seek)); return; }
+  const b = ev.target.closest('[data-cal-accion]');
+  if (b) accionLlamada(b.dataset.calAccion, b);
+});
+$('capaModal').addEventListener('change', (ev) => { if (ev.target.closest('[data-crit]')) recalcularTotalCal(); });
+window.addEventListener('beforeunload', (ev) => { if (COLA_CORRIENDO) { ev.preventDefault(); ev.returnValue = ''; } });
+
+// ============================================================================
 // EVENTOS
 // ============================================================================
 $('selMes').addEventListener('change', (ev) => {
@@ -1776,6 +2168,8 @@ $('tabs').addEventListener('click', (ev) => { const b = ev.target.closest('[data
 $('main').addEventListener('click', (ev) => {
   const f = ev.target.closest('[data-ficha]');
   if (f) { abrirFicha(f.dataset.ficha); return; }
+  const ll = ev.target.closest('[data-llamada]');
+  if (ll) { abrirLlamada(ll.dataset.llamada); return; }
   const p = ev.target.closest('[data-accion="publicar"]');
   if (p) publicar(p.dataset.valor, p.dataset.mes);
 });
