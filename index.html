@@ -334,6 +334,7 @@ table.t .r { text-align: right; }
 .cita { color: var(--text2); font-size: 13px; padding-top: 6px; }
 .seek { border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); border-radius: var(--radius-pill); font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
 .nota-cal { font-weight: 700; } .nota-cal.Correcto { color: var(--green); } .nota-cal.Regular { color: var(--yellow); } .nota-cal.Incorrecta { color: var(--red); }
+.aviso-hoy { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--yellow); border-radius: var(--radius-md); color: var(--yellow); font-weight: 700; font-size: 14px; }
 .instr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
 .instr > div { background: var(--s2); border-radius: var(--radius-sm); padding: 12px; font-size: 13px; line-height: 1.5; }
 .instr .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 13px; margin-bottom: 6px; }
@@ -879,15 +880,15 @@ function vistaPuntaje() {
 // Se importa el export de Vtiger de la tarde: el Apps Script calcula todo (acción leerVtiger)
 // y "Guardar control del día" lo pasa al puntaje de leads (acción guardarControlLeads).
 // ============================================================================
-const CONTROL = { fecha: hoyISO(), textos: [], archivo: '', res: null, tareas: {}, guardado: false, estado: 'vacio', error: '' };
+const CONTROL = { fecha: ultimoDiaCargable(), textos: [], archivo: '', res: null, tareas: {}, guardado: false, estado: 'vacio', error: '' };
 
 function vistaControl() {
   const c = CONTROL.res;
   let h = '<div class="card"><div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">' +
     '<div style="flex:1;min-width:220px"><h3>Control de leads de la tarde</h3><div class="sub" style="margin-bottom:0">Exportá de Vtiger los leads del día y elegí todos los archivos juntos (podés elegir varios). Solo cuentan tus 6 agentes.</div></div>' +
-    '<div class="fld"><label for="ctlFecha">Día del control</label><input class="inp" type="date" id="ctlFecha" value="' + CONTROL.fecha + '" min="' + (RESP.primerMes ? RESP.primerMes + '-01' : '') + '"></div>' +
+    '<div class="fld"><label for="ctlFecha">Día del control</label><input class="inp" type="date" id="ctlFecha" value="' + CONTROL.fecha + '" min="' + (RESP.primerMes ? RESP.primerMes + '-01' : '') + '" max="' + ayerISO() + '"></div>' +
     '<span class="btn pri file">Importar exports de Vtiger<input type="file" accept=".csv,text/csv" id="ctlArchivo" multiple></span></div>' +
-    '</div>' + cartelControl();
+    '</div><div class="aviso-hoy">⚠ Recordá cargar hasta el día anterior a hoy.</div>' + cartelControl();
   if (CONTROL.multi && CONTROL.estado === 'multi') return h + vistaMulti() + grillaMesLeads();
   if (!c) return h + grillaMesLeads();
 
@@ -976,6 +977,7 @@ function grillaMesLeads() {
 
 function prepararControl() {
   $('ctlFecha').addEventListener('change', (ev) => {
+    if (ev.target.value >= hoyISO()) { toast('Recordá cargar hasta el día anterior a hoy.', true); ev.target.value = CONTROL.fecha; return; }
     CONTROL.fecha = ev.target.value;
     if (CONTROL.textos.length) leerControl(); else render();
   });
@@ -987,9 +989,13 @@ function prepararControl() {
       .then((textos) => {
         CONTROL.textos = [unirCsvs(textos)]; CONTROL.archivo = files.map((f) => f.name).join(' + ');
         // Export de la lista: el día sale del archivo (fecha de creación). Si casi todos los leads son de un mismo día, se usa ese.
-        const dias = CONTROL.formato.dias, total = Object.keys(dias).reduce((s, k) => s + dias[k], 0);
-        const top = Object.keys(dias).sort((x, y) => dias[y] - dias[x])[0];
-        if (top && dias[top] >= total * 0.8 && diasHabilesDelArchivo().length <= 1 && top !== CONTROL.fecha && (!RESP.primerMes || top.slice(0, 7) >= RESP.primerMes)) { CONTROL.formato.fechaAuto = CONTROL.fecha; CONTROL.fecha = top; }
+        // Export de la lista: los días salen del archivo (fecha de creación). Hoy no se carga.
+        const habiles = diasHabilesDelArchivo();
+        if (Object.keys(CONTROL.formato.dias).length && !habiles.length) {
+          Object.assign(CONTROL, { textos: [], res: null, multi: null, estado: 'error', error: 'El archivo solo trae leads de hoy (o de un fin de semana). Recordá cargar hasta el día anterior a hoy.' });
+          render(); return;
+        }
+        if (habiles.length === 1 && habiles[0] !== CONTROL.fecha) { CONTROL.formato.fechaAuto = CONTROL.fecha; CONTROL.fecha = habiles[0]; }
         leerControl();
       })
       .catch(() => toast('No se pudieron leer los archivos', true));
@@ -1013,6 +1019,7 @@ function prepararControl() {
   // Tocar un día de la grilla lo elige como "Día del control" (hay que importar el export de ese día).
   document.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.dia === CONTROL.fecha) return;
+    if (b.dataset.dia >= hoyISO()) { toast('Recordá cargar hasta el día anterior a hoy.', true); return; }
     Object.assign(CONTROL, { fecha: b.dataset.dia, textos: [], archivo: '', res: null, tareas: {}, guardado: false, estado: 'vacio', error: '' });
     render();
     window.scrollTo(0, 0);
@@ -1127,7 +1134,7 @@ const NOMBRE_DE_CODIGO = { alvcue: 'Alvaro Cuello', slapaz: 'Sabrina Lapaz', dam
 
 function diasHabilesDelArchivo() {
   const dias = CONTROL.formato ? Object.keys(CONTROL.formato.dias || {}).sort() : [];
-  return dias.filter((d) => { const p = d.split('-').map(Number); const w = new Date(p[0], p[1] - 1, p[2]).getDay(); return w !== 0 && w !== 6 && (!RESP.primerMes || d.slice(0, 7) >= RESP.primerMes) && d <= hoyISO(); });
+  return dias.filter((d) => { const p = d.split('-').map(Number); const w = new Date(p[0], p[1] - 1, p[2]).getDay(); return w !== 0 && w !== 6 && (!RESP.primerMes || d.slice(0, 7) >= RESP.primerMes) && d < hoyISO(); });
 }
 
 async function leerVariosDias(dias) {
@@ -1200,6 +1207,7 @@ async function guardarVariosDias() {
 }
 
 async function leerControl() {
+  if (CONTROL.fecha >= hoyISO()) { Object.assign(CONTROL, { res: null, multi: null, estado: 'error', error: 'Recordá cargar hasta el día anterior a hoy.' }); render(); return; }
   CONTROL.estado = 'leyendo'; CONTROL.error = ''; CONTROL.multi = null; CONTROL.guardadoMulti = '';
   render();
   const varios = diasHabilesDelArchivo();
@@ -1225,6 +1233,7 @@ async function leerControl() {
 }
 
 async function guardarControl() {
+  if (CONTROL.fecha >= hoyISO()) { toast('Recordá cargar hasta el día anterior a hoy.', true); return; }
   const faltan = CONTROL.res.agentes.filter((a) => CONTROL.tareas[a.nombre] === undefined).map((a) => a.nombre.split(' ')[0]);
   if (faltan.length) { toast('Falta marcar "Tarea al día" de: ' + faltan.join(', '), true); return; }
   const btn = $('ctlGuardar');
@@ -1259,9 +1268,7 @@ function cartelControl() {
     const fmtLista = CONTROL.formato && CONTROL.formato.formatoLista
       ? '<div class="aviso-extra">ⓘ Es el export de la lista (solo columnas visibles): el día se toma por la <b>fecha de creación</b> del lead' +
         (CONTROL.formato.sinComentarios ? ' y <b>no se controlan los comentarios</b> (el archivo no trae "Fecha último comentario")' : '') + '.</div>' : '';
-    const diasArch = CONTROL.formato ? Object.keys(CONTROL.formato.dias || {}).sort() : [];
-    const varios = diasArch.length > 1 && !(CONTROL.formato.fechaAuto) ? '<div class="aviso-extra">⚠ El archivo trae leads de ' + diasArch.length + ' días (' + esc(fechaCorta(diasArch[0])) + ' al ' + esc(fechaCorta(diasArch[diasArch.length - 1])) + '). Esto muestra solo el <b>' + esc(fechaCorta(CONTROL.fecha)) + '</b>: para otro día, tocalo en la grilla de abajo y volvé a importar.</div>' : '';
-    const auto = varios + (CONTROL.formato && CONTROL.formato.fechaAuto ?'<div class="aviso-extra" style="color:var(--accent)">ⓘ Día del control: <b>' + esc(fechaCorta(CONTROL.fecha)) + '</b>, tomado del archivo (sus leads son de ese día).</div>' : '');
+    const auto = (CONTROL.formato && CONTROL.formato.fechaAuto ?'<div class="aviso-extra" style="color:var(--accent)">ⓘ Día del control: <b>' + esc(fechaCorta(CONTROL.fecha)) + '</b>, tomado del archivo (sus leads son de ese día).</div>' : '');
     const pagina = auto + fmtLista + (c.leidos === 20 ?'<div class="aviso-extra">⚠ El archivo trae exactamente 20 leads: parece una sola página de la lista de Vtiger y no la vista completa de tus agentes. Revisá el export antes de guardar.</div>' : '');
     return caja('bien', '✓', 'Importado: ' + esc(CONTROL.archivo),
       c.leidos + ' leads leídos · ' + tuyos + ' de tus agentes · calculado a las ' + esc(c.ahora.slice(11)) + '.<br><b>Falta un paso:</b> marcá "Tarea al día" de los 6 y tocá <b>Guardar control del día</b> (abajo de todo).' + pagina);
@@ -2201,6 +2208,10 @@ function sinTildes(s) { return String(s || '').normalize('NFD').replace(/[\u0300
 function fmt(n, dec) { if (n === null || n === undefined) return '—'; return Number(n).toLocaleString('es-UY', { maximumFractionDigits: dec === undefined ? 1 : dec }); }
 function segTxt(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function semaforoDe(t) { return t >= 80 ? 'verde' : t >= 66 ? 'amarillo' : 'rojo'; }
+function isoDe(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function ayerISO() { const d = new Date(); d.setDate(d.getDate() - 1); return isoDe(d); }
+/** El último día hábil anterior a hoy (lo que se puede cargar). */
+function ultimoDiaCargable() { const d = new Date(); do { d.setDate(d.getDate() - 1); } while (d.getDay() === 0 || d.getDay() === 6); return isoDe(d); }
 function hoyISO() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function fechaCorta(iso) { const p = iso.split('-'); const dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']; return dias[new Date(+p[0], p[1] - 1, +p[2]).getDay()] + ' ' + p[2] + '/' + p[1]; }
 function horaCorta(iso) { try { return new Date(iso).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
