@@ -385,7 +385,7 @@ let RESP = null;
 let MES = Q.get('mes') || null;
 let TAB = 'ranking';
 let MOCK = null;
-const FORM = { fecha: hoyISO(), agente: null, tarea: true, llamadas: null, salientes: null };
+const FORM = { fecha: ultimoDiaCargable(), agente: null, tarea: true, llamadas: null, salientes: null };
 
 const MAX = { leads: 30, pct: 25, own: 20, camp: 15, tmo: 10 };
 const $ = (id) => document.getElementById(id);
@@ -885,7 +885,7 @@ const CONTROL = { fecha: ultimoDiaCargable(), textos: [], archivo: '', res: null
 function vistaControl() {
   const c = CONTROL.res;
   let h = '<div class="card"><div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">' +
-    '<div style="flex:1;min-width:220px"><h3>Control de leads de la tarde</h3><div class="sub" style="margin-bottom:0">Exportá de Vtiger los leads del día y elegí todos los archivos juntos (podés elegir varios). Solo cuentan tus 6 agentes.</div></div>' +
+    '<div style="flex:1;min-width:220px"><h3>Control de leads</h3><div class="sub" style="margin-bottom:0">Exportá de Vtiger los leads y elegí todos los archivos juntos (podés elegir varios). Solo cuentan tus 6 agentes.</div></div>' +
     '<div class="fld"><label for="ctlFecha">Día del control</label><input class="inp" type="date" id="ctlFecha" value="' + CONTROL.fecha + '" min="' + (RESP.primerMes ? RESP.primerMes + '-01' : '') + '" max="' + ayerISO() + '"></div>' +
     '<span class="btn pri file">Importar exports de Vtiger<input type="file" accept=".csv,text/csv" id="ctlArchivo" multiple></span></div>' +
     '</div><div class="aviso-hoy">⚠ Recordá cargar hasta el día anterior a hoy.</div>' + cartelControl();
@@ -941,14 +941,14 @@ function grillaMesLeads() {
   const dm = RESP.datos[mes];
   const etiqueta = etiquetaDe(mes);
   const hoy = hoyISO();
-  // Días hábiles del mes (lunes a viernes) hasta hoy.
+  // Días hábiles del mes (lunes a viernes) hasta ayer: hoy no se carga.
   const dias = [];
   const p = mes.split('-').map(Number);
   for (let d = 1; d <= 31; d++) {
     const f = new Date(p[0], p[1] - 1, d);
     if (f.getMonth() !== p[1] - 1) break;
     const iso = mes + '-' + String(d).padStart(2, '0');
-    if (iso > hoy) break;
+    if (iso >= hoy) break;
     if (f.getDay() !== 0 && f.getDay() !== 6) dias.push(iso);
   }
   let h = '<div class="h-sec">Días cargados · ' + esc(etiqueta) + '</div>';
@@ -957,7 +957,7 @@ function grillaMesLeads() {
   dm.agentes.forEach((a) => { porAgente[a.nombre] = {}; a.leads.dias.forEach((d) => { porAgente[a.nombre][d.fecha] = d; }); });
   const cargados = dias.filter((f) => dm.agentes.some((a) => porAgente[a.nombre][f]));
   const faltan = dias.filter((f) => cargados.indexOf(f) < 0);
-  h += '<div class="card"><div class="nota" style="margin-bottom:10px"><b>' + cargados.length + ' de ' + dias.length + '</b> días hábiles cargados hasta hoy' +
+  h += '<div class="card"><div class="nota" style="margin-bottom:10px"><b>' + cargados.length + ' de ' + dias.length + '</b> días hábiles cargados hasta ayer' +
     (faltan.length ? ' · <span class="c-amarillo">faltan: ' + faltan.map(fechaCorta).join(', ') + '</span>' : ' · <span class="c-verde">no falta ninguno</span>') +
     '. Tocá un día para controlarlo.</div><div class="scroll"><table class="t grilla"><thead><tr><th>Agente</th>' +
     dias.map((f) => '<th class="r"><button class="dia' + (f === CONTROL.fecha ? ' on' : '') + '" data-dia="' + f + '" title="Controlar el ' + fechaCorta(f) + '">' + Number(f.slice(8)) + '</button></th>').join('') +
@@ -1331,7 +1331,7 @@ function vistaCarga() {
   h += '<div class="grid2"><div class="card"><h3>Cargar leads del día</h3><div class="sub">Escribe directo en la pestaña <span class="mono">leads</span> de la planilla. Guardar el mismo día y agente pisa la fila anterior.</div>' +
     '<form class="form" id="fLead" autocomplete="off">' +
     '<div class="f-row" style="grid-template-columns:1fr 1.4fr">' +
-    '<div class="fld"><label for="lFecha">Fecha</label><input class="inp" type="date" id="lFecha" required value="' + FORM.fecha + '"></div>' +
+    '<div class="fld"><label for="lFecha">Fecha</label><input class="inp" type="date" id="lFecha" required value="' + FORM.fecha + '" max="' + ayerISO() + '"></div>' +
     '<div class="fld"><label for="lAgente">Agente</label><select class="inp" id="lAgente">' + agentes.map((a) => '<option' + (a.nombre === FORM.agente ? ' selected' : '') + '>' + esc(a.nombre) + '</option>').join('') + '</select></div></div>' +
     '<div class="f-row">' +
     '<div class="fld"><label for="lTot">Leads totales</label><input class="inp" type="number" id="lTot" min="0" step="1" inputmode="numeric" required></div>' +
@@ -1658,6 +1658,7 @@ async function guardarLead() {
   const datos = { fecha: $('lFecha').value, agente: $('lAgente').value, totales: Number(tot), sinGestionar: Number($('lSin').value || 0), errores: Number($('lErr').value || 0), tareaAlDia: FORM.tarea };
   if (datos.sinGestionar > datos.totales) { toast('Sin gestionar no puede ser mayor que los totales', true); return; }
   if (datos.errores < 0 || datos.errores > 8) { toast('Errores va de 0 a 8', true); return; }
+  if (!datos.fecha || datos.fecha >= hoyISO()) { toast('Recordá cargar hasta el día anterior a hoy.', true); return; }
   const btn = $('lGuardar');
   btn.disabled = true;
   try {
