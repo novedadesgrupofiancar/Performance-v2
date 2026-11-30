@@ -1051,8 +1051,8 @@ function adaptarFilaLista(o, info) {
   const creacion = fechaVtigerISO(o['Fecha de Creación']);
   const dia = String(creacion).slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(dia)) info.dias[dia] = (info.dias[dia] || 0) + 1;
-  const cod = VT_AGENTES[sinTildes(o['Derivado por'])];
-  if (cod) info.derivan[NOMBRE_DE_CODIGO[cod]] = true;
+  // Agentes que aparecen en los archivos (derivaron o tienen leads asignados): son los que se guardan.
+  [o['Derivado por'], o['Asignado a']].forEach((n) => { const cod = VT_AGENTES[sinTildes(n)]; if (cod) info.derivan[NOMBRE_DE_CODIGO[cod]] = true; });
   o['Fecha de Creación'] = creacion;
   o['Asignado a'] = usuarioVtiger(o['Asignado a']);
   // Sin fechas de asignación/modificación: el día de referencia es el de creación del lead.
@@ -1171,6 +1171,10 @@ function vistaMulti() {
 async function guardarVariosDias() {
   const m = CONTROL.multi, ags = agentesDelArchivo();
   const btn = $('ctlGuardarMulti');
+  if (!ags.length) {
+    CONTROL.estado = 'error'; CONTROL.error = 'No se guardó nada: en los archivos no aparece ningún agente (ni en "Asignado a" ni en "Derivado por"). Revisá que sean los exports de Vtiger de los agentes.';
+    render(); window.scrollTo(0, 0); return;
+  }
   btn.disabled = true;
   const tareas = [];
   m.dias.forEach((d) => ags.forEach((n) => {
