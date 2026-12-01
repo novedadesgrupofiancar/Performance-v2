@@ -904,7 +904,8 @@ function vistaControl() {
     '<th class="r">Gestionados hoy</th><th class="r">Errores</th><th class="r">Puntaje del día</th><th>Tarea al día</th></tr></thead><tbody>' +
     c.agentes.map((a) => {
       const t = CONTROL.tareas[a.nombre];
-      return '<tr><td class="txt"><div style="display:flex;gap:8px;align-items:center">' + avatar(a.nombre, 26) + '<b>' + esc(a.nombre) + '</b></div></td>' +
+      return '<tr><td class="txt"><div style="display:flex;gap:8px;align-items:center">' + avatar(a.nombre, 26) + '<b>' + esc(a.nombre) + '</b>' +
+        (a.enArchivo === false ? ' <span class="nota">(no está en el archivo: sus leads de ese día no se tocan)</span>' : '') + '</div></td>' +
         '<td class="r ' + (a.sinGestionar ? 'c-rojo' : 'muted') + '">' + a.sinGestionar + '</td>' +
         '<td class="r ' + (a.vencidos ? 'c-amarillo' : 'muted') + '">' + a.vencidos + '</td>' +
         '<td class="r muted">' + a.enProceso + '</td>' +
