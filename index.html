@@ -1054,7 +1054,9 @@ function usuarioVtiger(nombre) {
 
 /** Si la fila viene del export de la lista, la completa al formato del export completo. */
 function adaptarFilaLista(o, info) {
-  if ('Fecha de Asignado' in o && 'Fecha de Modificación' in o) return o;
+  // Export completo: fechas "2026-10-01 16:28:00" y las dos columnas de fecha. El de la lista trae "01-10-2026 4:28 PM".
+  const esLista = /^\d{2}-\d{2}-\d{4}/.test(String(o['Fecha de Creación'] || '').trim());
+  if (!esLista && 'Fecha de Asignado' in o && 'Fecha de Modificación' in o) return o;
   info.formatoLista = true;
   const creacion = fechaVtigerISO(o['Fecha de Creación']);
   const dia = String(creacion).slice(0, 10);
@@ -1063,10 +1065,11 @@ function adaptarFilaLista(o, info) {
   [o['Derivado por'], o['Asignado a']].forEach((n) => { const cod = VT_AGENTES[sinTildes(n)]; if (cod) info.derivan[NOMBRE_DE_CODIGO[cod]] = true; });
   o['Fecha de Creación'] = creacion;
   o['Asignado a'] = usuarioVtiger(o['Asignado a']);
-  // Sin fechas de asignación/modificación: el día de referencia es el de creación del lead.
-  o['Fecha de Asignado'] = creacion;
-  o['Fecha de Modificación'] = creacion;
-  // Sin "Fecha último comentario" no se puede auditar: se marca como "con comentario" y se avisa en pantalla.
+  // Si la vista trae "Fecha de Asignado" / "Fecha de Modificación" se usan (así se sabe qué día lo derivó o cerró);
+  // si no, el día de referencia es el de creación del lead.
+  const fechaO = (k) => String(o[k] || '').trim() ? fechaVtigerISO(o[k]) : creacion;
+  o['Fecha de Asignado'] = fechaO('Fecha de Asignado');
+  o['Fecha de Modificación'] = fechaO('Fecha de Modificación');  // Sin "Fecha último comentario" no se puede auditar: se marca como "con comentario" y se avisa en pantalla.
   if (!('Fecha último comentario' in o)) { o['Fecha último comentario'] = 'sin dato'; info.sinComentarios = true; }
   return o;
 }
